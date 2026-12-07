@@ -1,6 +1,6 @@
 // Vercel Serverless Function - 稳定永久图床上传（主通道：GitHub uploads 独立媒体分支，自动防触发部署）
-const GITHUB_REPO = process.env.GITHUB_REPO || 'unknowlei/nanobanana-website';
-const GITHUB_UPLOAD_BRANCH = process.env.GITHUB_UPLOAD_BRANCH || 'uploads';
+const GITHUB_REPO = (process.env.GITHUB_REPO || 'unknowlei/nanobanana-website').trim();
+const GITHUB_UPLOAD_BRANCH = (process.env.GITHUB_UPLOAD_BRANCH || 'uploads').trim();
 const FREEIMAGE_API_KEY = process.env.FREEIMAGE_API_KEY || '6d207e02198a847aa98d0a2a901485a5';
 const FIREBASE_BUCKET = 'nano-banana-d0fe0.firebasestorage.app';
 
