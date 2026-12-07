@@ -29,7 +29,7 @@ export const compressImage = (file) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = (event) => {
-      if (file.size < 1.5 * 1024 * 1024) {
+      if (file.size < 1.0 * 1024 * 1024) {
         resolve(event.target.result);
         return;
       }

@@ -1,15 +1,20 @@
-// Vercel Serverless Function - 多通道永久图床上传（绕过国内客户端限制与单图床封禁）
+// Vercel Serverless Function - 稳定永久图床上传（主通道：GitHub uploads 独立媒体分支，自动防触发部署）
+const GITHUB_REPO = process.env.GITHUB_REPO || 'unknowlei/nanobanana-website';
+const GITHUB_UPLOAD_BRANCH = process.env.GITHUB_UPLOAD_BRANCH || 'uploads';
 const FREEIMAGE_API_KEY = process.env.FREEIMAGE_API_KEY || '6d207e02198a847aa98d0a2a901485a5';
 const FIREBASE_BUCKET = 'nano-banana-d0fe0.firebasestorage.app';
+
+const ALLOWED_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
 
 const parseImageData = (raw) => {
   const match = typeof raw === 'string' ? raw.match(/^data:(image\/[\w.+-]+);base64,(.+)$/) : null;
   if (match) {
     const mime = match[1];
-    const ext = mime.split('/')[1]?.replace('jpeg', 'jpg').replace('svg+xml', 'svg') || 'png';
-    return { mime, ext, base64: match[2] };
+    let ext = (mime.split('/')[1] || 'png').toLowerCase().replace('jpeg', 'jpg');
+    if (!ALLOWED_EXT.has(ext)) ext = 'png';
+    return { mime, ext, base64: match[2].replace(/\s/g, '') };
   }
-  return { mime: 'image/png', ext: 'png', base64: String(raw || '') };
+  return { mime: 'image/png', ext: 'png', base64: String(raw || '').replace(/\s/g, '') };
 };
 
 export default async function handler(req, res) {
@@ -33,9 +38,54 @@ export default async function handler(req, res) {
 
     const { mime, ext, base64 } = parseImageData(image);
     const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length === 0) {
+      return res.status(400).json({ success: false, error: 'Invalid image data' });
+    }
+    if (buffer.length > 4 * 1024 * 1024) {
+      return res.status(413).json({ success: false, error: '图片过大，请压缩至 4MB 以内' });
+    }
+
     const errors = {};
 
-    // 通道 1: Freeimage.host (iili.io 永久直链，对 Vercel 机房稳定兼容且完美适配 wsrv.nl)
+    // 通道 1（主通道）：上传至项目自有 GitHub 独立媒体分支 `uploads`（永久免费、不封 IP、不触发部署）
+    const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
+    if (GITHUB_TOKEN) {
+      try {
+        const now = new Date();
+        const ym = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+        const rand = Math.random().toString(36).slice(2, 10);
+        const filePath = `images/${ym}/${Date.now()}_${rand}.${ext}`;
+        const apiUrl = `https://api.github.com/repos/${GITHUB_REPO}/contents/${filePath}`;
+
+        const ghRes = await fetch(apiUrl, {
+          method: 'PUT',
+          headers: {
+            Authorization: `token ${GITHUB_TOKEN}`,
+            Accept: 'application/vnd.github.v3+json',
+            'Content-Type': 'application/json',
+            'User-Agent': 'NanobananaPromptBox/1.0',
+          },
+          body: JSON.stringify({
+            message: `upload: ${filePath}`,
+            content: base64,
+            branch: GITHUB_UPLOAD_BRANCH,
+          }),
+        });
+
+        if (ghRes.ok) {
+          const rawUrl = `https://raw.githubusercontent.com/${GITHUB_REPO}/${GITHUB_UPLOAD_BRANCH}/${filePath}`;
+          return res.status(200).json({ success: true, url: rawUrl, provider: 'github' });
+        }
+        const errJson = await ghRes.json().catch(() => ({}));
+        errors.github = errJson?.message || `HTTP ${ghRes.status}`;
+      } catch (e) {
+        errors.github = e.message;
+      }
+    } else {
+      errors.github = 'GITHUB_TOKEN not configured';
+    }
+
+    // 通道 2：Freeimage.host 兜底
     try {
       const body = new URLSearchParams();
       body.append('key', FREEIMAGE_API_KEY);
@@ -61,7 +111,7 @@ export default async function handler(req, res) {
       errors.freeimage = e.message;
     }
 
-    // 通道 2: Firebase Storage REST API (项目自有存储桶)
+    // 通道 3：Firebase Storage 兜底
     try {
       const fileName = `submissions/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
       const uploadUrl = `https://firebasestorage.googleapis.com/v0/b/${FIREBASE_BUCKET}/o?uploadType=media&name=${encodeURIComponent(fileName)}`;
@@ -83,7 +133,7 @@ export default async function handler(req, res) {
       errors.firebase = e.message;
     }
 
-    // 通道 3: Catbox.moe (带标准请求头尝试)
+    // 通道 4：Catbox 兜底
     try {
       const formData = new FormData();
       formData.append('reqtype', 'fileupload');
@@ -102,26 +152,6 @@ export default async function handler(req, res) {
       errors.catbox = text;
     } catch (e) {
       errors.catbox = e.message;
-    }
-
-    // 通道 4: 自定义环境变量 ImgBB Key（若站长后续在 Vercel 配置了新 Key）
-    if (process.env.IMGBB_API_KEY) {
-      try {
-        const imgbbBody = new URLSearchParams();
-        imgbbBody.append('image', base64);
-        const imgbbRes = await fetch(`https://api.imgbb.com/1/upload?key=${process.env.IMGBB_API_KEY}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: imgbbBody.toString(),
-        });
-        const imgbbJson = await imgbbRes.json();
-        if (imgbbJson?.success && imgbbJson?.data?.url) {
-          return res.status(200).json({ success: true, url: imgbbJson.data.url, provider: 'imgbb' });
-        }
-        errors.imgbb = imgbbJson?.error?.message || `HTTP ${imgbbRes.status}`;
-      } catch (e) {
-        errors.imgbb = e.message;
-      }
     }
 
     return res.status(500).json({
