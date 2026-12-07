@@ -1,3 +1,5 @@
+import { uploadImageToFirebase } from '../firebase';
+
 export const IMGBB_API_KEY = "d24f035fac70f7c113badcb1f800b248";
 
 export const getOptimizedUrl = (url, width = 400) => {
@@ -54,32 +56,50 @@ export const compressImage = (file) => {
 
 export const uploadImageWithFallback = async (file) => {
   const fullBase64 = await compressImage(file);
-  const base64Body = fullBase64.split(',')[1];
+
+  // 1. 优先走 Vercel 服务端多通道接口（Freeimage -> Firebase Storage -> Catbox），国内免代理直达
   try {
     const res = await fetch('/api/catbox', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: base64Body }),
+      body: JSON.stringify({ image: fullBase64 }),
     });
     const json = await res.json();
     if (json.success && json.url) {
       return { success: true, url: json.url };
     }
   } catch (e) {
-    console.warn("Catbox failed, fallback to ImgBB");
+    console.warn('Server upload API failed, falling back to Firebase Storage', e);
   }
 
-  const formData = new FormData();
-  formData.append('image', base64Body);
-  const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-    method: 'POST',
-    body: formData,
-  });
-  const json = await res.json();
-  if (json.success && json.data?.url) {
-    return { success: true, url: json.data.url };
+  // 2. 前端兜底：Firebase Storage SDK
+  try {
+    const fbResult = await uploadImageToFirebase(file, 'submissions');
+    if (fbResult?.success && fbResult.url) {
+      return { success: true, url: fbResult.url };
+    }
+  } catch (e) {
+    console.warn('Firebase Storage fallback failed', e);
   }
-  return { success: false, error: '上传失败' };
+
+  // 3. 最终兜底：直连 ImgBB
+  try {
+    const base64Body = fullBase64.split(',')[1];
+    const formData = new FormData();
+    formData.append('image', base64Body);
+    const res = await fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
+      method: 'POST',
+      body: formData,
+    });
+    const json = await res.json();
+    if (json.success && json.data?.url) {
+      return { success: true, url: json.data.url };
+    }
+  } catch (e) {
+    console.warn('ImgBB fallback failed', e);
+  }
+
+  return { success: false, error: '上传失败，请稍后重试或改用粘贴图片链接' };
 };
 
 export const getAdaptiveModalStyle = (orientation, aspectRatio) => {
