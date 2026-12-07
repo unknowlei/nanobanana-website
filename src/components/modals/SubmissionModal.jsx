@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Send, X, Smile, Loader2, Plus } from 'lucide-react';
 import { submitPrompt } from '../../firebase';
-import { getOptimizedUrl, uploadImageWithFallback } from '../../utils/image';
+import { getOptimizedUrl, uploadImageWithFallback, handleImageFallback } from '../../utils/image';
 import { useToast } from '../ui/ToastProvider';
 
 export const SubmissionModal = ({
@@ -296,7 +296,13 @@ export const SubmissionModal = ({
                   key={idx}
                   className="relative aspect-square rounded-xl overflow-hidden border border-line group bg-surface-muted"
                 >
-                  <img src={getOptimizedUrl(img, 200) || img} className="w-full h-full object-cover" alt="" />
+                  <img
+                    src={getOptimizedUrl(img, 200) || img}
+                    onError={(e) => handleImageFallback(e, img)}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                    alt=""
+                  />
                   <button
                     type="button"
                     onClick={() => removeImage(idx)}

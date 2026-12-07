@@ -2,9 +2,24 @@ export const IMGBB_API_KEY = "d24f035fac70f7c113badcb1f800b248";
 
 export const getOptimizedUrl = (url, width = 400) => {
   if (!url || typeof url !== 'string') return "";
-  if (!url.startsWith('http')) return null;
-  if (url.includes('wsrv.nl')) return url;
-  return `https://wsrv.nl/?url=${encodeURIComponent(url)}&w=${width}&q=90&output=webp`;
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith('data:image/') || trimmed.startsWith('blob:')) return trimmed;
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) return null;
+  if (trimmed.includes('wsrv.nl')) return trimmed;
+  return `https://wsrv.nl/?url=${encodeURIComponent(trimmed)}&w=${width}&q=90&output=webp`;
+};
+
+export const handleImageFallback = (e, rawUrl) => {
+  const img = e?.currentTarget;
+  if (!img || !rawUrl) return;
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed) return;
+  if (img.dataset.fallbackApplied === 'true') return;
+  img.dataset.fallbackApplied = 'true';
+  if (img.src !== trimmed) {
+    img.src = trimmed;
+  }
 };
 
 export const compressImage = (file) => {

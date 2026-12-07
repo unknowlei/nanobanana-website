@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Heart, ChevronRight, ChevronLeft, Image as ImageIcon, Trash2, GripHorizontal, Plus
 } from 'lucide-react';
-import { getOptimizedUrl } from '../../utils/image';
+import { getOptimizedUrl, handleImageFallback } from '../../utils/image';
 
 export const FavoritesDrawer = ({
   sidebarRef,
@@ -107,6 +107,8 @@ export const FavoritesDrawer = ({
                   {fav.images && fav.images.length > 0 ? (
                     <img
                       src={getOptimizedUrl(fav.images[0], 140) || fav.images[0]}
+                      onError={(e) => handleImageFallback(e, fav.images[0])}
+                      referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                       alt={fav.title}
                     />

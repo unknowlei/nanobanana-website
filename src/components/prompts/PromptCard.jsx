@@ -97,7 +97,7 @@ export const PromptCard = memo(({
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onMouseMove={handleMouseMove}
-      className={`card-spotlight card-visibility gpu-accelerated group bg-surface rounded-2xl overflow-hidden cursor-pointer aspect-[3/4] flex flex-col relative border transition-all duration-300 ease-out ${
+      className={`card-spotlight gpu-accelerated group bg-surface rounded-2xl overflow-hidden cursor-pointer aspect-[3/4] flex flex-col relative border transition-all duration-300 ease-out ${
         isDragTarget
           ? 'border-accent ring-2 ring-accent/40 scale-[1.03] z-20 shadow-float'
           : isSelected
@@ -125,7 +125,7 @@ export const PromptCard = memo(({
       )}
 
       {/* Artwork Frame */}
-      <div className="flex-1 bg-surface-muted relative overflow-hidden">
+      <div className="flex-1 min-h-0 bg-surface-muted relative overflow-hidden">
         {images.length > 0 ? (
           <>
             <LazyImage

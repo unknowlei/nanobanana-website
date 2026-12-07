@@ -4,7 +4,7 @@ import {
   ChevronLeft, ChevronRight, CopyPlus, Edit3, Trash2, Smile,
   FileText, MessageSquare, Copy, Check, Maximize2, ExternalLink, X, Image as ImageIcon
 } from 'lucide-react';
-import { getOptimizedUrl } from '../../utils/image';
+import { getOptimizedUrl, handleImageFallback } from '../../utils/image';
 import { copyTextToClipboard } from '../../utils/promptData';
 import { useToast } from '../ui/ToastProvider';
 
@@ -148,6 +148,7 @@ export const PromptViewer = memo(({
           src={activeImageSrc}
           alt={prompt.title || '预览图'}
           decoding="async"
+          referrerPolicy="no-referrer"
           onLoad={() => setImgLoaded(true)}
           onError={() => {
             if (imgRef.current && imgRef.current.src !== activeImageRawUrl && activeImageRawUrl) {
@@ -477,7 +478,9 @@ export const PromptViewer = memo(({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.95, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 360, damping: 30 }}
-              src={lightboxUrl}
+              src={getOptimizedUrl(lightboxUrl, 1600) || lightboxUrl}
+              onError={(e) => handleImageFallback(e, lightboxUrl)}
+              referrerPolicy="no-referrer"
               alt={prompt.title}
               className="max-w-[95vw] max-h-[92vh] object-contain rounded-xl shadow-2xl"
               onClick={(e) => e.stopPropagation()}

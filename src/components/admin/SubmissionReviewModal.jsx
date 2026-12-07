@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import {
   X, RefreshCw, Plus, UploadCloud, MessageSquare, AlertTriangle, AlertCircle, CheckCircle, Trash2
 } from 'lucide-react';
-import { getOptimizedUrl } from '../../utils/image';
+import { getOptimizedUrl, handleImageFallback } from '../../utils/image';
 
 export const SubmissionReviewModal = ({
   viewingSubmission,
@@ -127,7 +127,13 @@ export const SubmissionReviewModal = ({
                     onDragEnd={() => setReviewDraggingImageIndex(null)}
                     className="relative aspect-square rounded-xl overflow-hidden border border-line bg-surface cursor-grab active:cursor-grabbing"
                   >
-                    <img src={img} className="w-full h-full object-cover" alt={`preview-${idx}`} />
+                    <img
+                      src={getOptimizedUrl(img, 400) || img}
+                      onError={(e) => handleImageFallback(e, img)}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                      alt={`preview-${idx}`}
+                    />
                     <button
                       type="button"
                       onClick={() => removeReviewImage(idx)}
@@ -265,6 +271,8 @@ export const SubmissionReviewModal = ({
                         {found.prompt.images && found.prompt.images.length > 0 && (
                           <img
                             src={getOptimizedUrl(found.prompt.images[0], 80) || found.prompt.images[0]}
+                            onError={(e) => handleImageFallback(e, found.prompt.images[0])}
+                            referrerPolicy="no-referrer"
                             className="w-12 h-12 rounded-xl object-cover"
                             alt=""
                           />

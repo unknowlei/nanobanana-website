@@ -3,7 +3,7 @@ import {
   Clock, CheckCircle, Loader2, RefreshCw, Archive, Check, Image as ImageIcon, User
 } from 'lucide-react';
 import { getPendingSubmissions } from '../../firebase';
-import { getOptimizedUrl } from '../../utils/image';
+import { getOptimizedUrl, handleImageFallback } from '../../utils/image';
 import { useToast } from '../ui/ToastProvider';
 
 export const PendingSubmissionsPanel = ({
@@ -122,6 +122,8 @@ export const PendingSubmissionsPanel = ({
                 {sub.images && sub.images.length > 0 ? (
                   <img
                     src={getOptimizedUrl(sub.images[0], 300) || sub.images[0]}
+                    onError={(e) => handleImageFallback(e, sub.images[0])}
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                     alt={sub.title}
                   />

@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import {
   Plus, X, RefreshCw, Link as LinkIcon, Trash2, Check, MessageSquare
 } from 'lucide-react';
-import { getOptimizedUrl, uploadImageWithFallback } from '../../utils/image';
+import { getOptimizedUrl, uploadImageWithFallback, handleImageFallback } from '../../utils/image';
 import { useToast } from '../ui/ToastProvider';
 import { useConfirm } from '../ui/ConfirmDialog';
 
@@ -264,7 +264,13 @@ export const PromptForm = ({ initialData, commonTags, setCommonTags, onSave, onD
                 key={idx}
                 className="relative aspect-square bg-surface-muted rounded-xl overflow-hidden border border-line group"
               >
-                <img src={getOptimizedUrl(img, 200) || img} className="w-full h-full object-cover" alt="" />
+                <img
+                  src={getOptimizedUrl(img, 200) || img}
+                  onError={(e) => handleImageFallback(e, img)}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                  alt=""
+                />
                 <button
                   type="button"
                   onClick={() => removeImage(idx)}
