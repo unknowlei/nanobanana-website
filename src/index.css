@@ -2,13 +2,235 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  background-color: #f8fafc;
+@layer base {
+  :root {
+    /* Sunlit Studio — Day Palette */
+    --color-canvas: 250 250 247;           /* #FAFAF7 Warm Porcelain */
+    --color-surface: 255 255 255;          /* #FFFFFF Gallery White */
+    --color-surface-muted: 243 242 236;    /* #F3F2EC Warm Stone */
+    --color-surface-elevated: 255 255 255; /* #FFFFFF Floating Popover */
+
+    --color-ink: 24 24 27;                 /* #18181B Deep Charcoal */
+    --color-ink-muted: 82 91 105;          /* #525B69 Editorial Slate */
+    --color-ink-subtle: 140 148 160;       /* #8C94A0 Quiet Meta */
+
+    --color-accent: 13 148 136;            /* #0D9488 Fresh Jade Teal */
+    --color-accent-soft: 236 253 245;      /* #ECFDF5 Mint Wash */
+    --color-accent-ink: 15 118 110;        /* #0F766E Deep Teal */
+
+    --color-banana: 234 179 8;             /* #EAB308 Sunlit Yuzu */
+    --color-banana-soft: 254 249 231;      /* #FEF9E7 Warm Cream */
+    --color-banana-ink: 161 98 7;          /* #A16207 Roasted Amber */
+
+    --color-cta: 24 24 27;                 /* #18181B Ink Primary CTA */
+    --color-cta-ink: 250 250 247;          /* #FAFAF7 Porcelain Text */
+
+    --line-subtle: rgba(24, 24, 27, 0.075);
+    --line-strong: rgba(24, 24, 27, 0.14);
+    --line-inner-glow: rgba(255, 255, 255, 0.9);
+
+    --shadow-gallery: 0 1px 2px rgba(24, 24, 27, 0.04), 0 6px 20px -10px rgba(24, 24, 27, 0.08);
+    --shadow-gallery-hover: 0 12px 32px -12px rgba(24, 24, 27, 0.16), 0 2px 6px rgba(24, 24, 27, 0.05);
+    --shadow-float: 0 18px 46px -14px rgba(24, 24, 27, 0.18), 0 2px 10px rgba(24, 24, 27, 0.06);
+    --shadow-panel: 0 24px 64px -18px rgba(24, 24, 27, 0.22);
+
+    --shimmer-base: rgba(24, 24, 27, 0.045);
+    --shimmer-highlight: rgba(255, 255, 255, 0.72);
+    --checker-a: #f4f3ee;
+    --checker-b: #e8e6de;
+  }
+
+  .dark {
+    /* Obsidian Gallery — Night Palette */
+    --color-canvas: 12 13 15;              /* #0C0D0F Deep Obsidian */
+    --color-surface: 19 21 24;             /* #131518 Gallery Tray */
+    --color-surface-muted: 25 28 33;       /* #191C21 Recessed Well */
+    --color-surface-elevated: 31 35 42;    /* #1F232A Elevated Card/Popover */
+
+    --color-ink: 244 244 245;              /* #F4F4F5 Crisp Zinc White */
+    --color-ink-muted: 161 168 180;        /* #A1A8B4 Balanced Gray */
+    --color-ink-subtle: 109 117 130;       /* #6D7582 Quiet Meta */
+
+    --color-accent: 45 212 191;            /* #2DD4BF Aurora Mint */
+    --color-accent-soft: 17 38 38;         /* #112626 Deep Mint Tint */
+    --color-accent-ink: 94 234 212;        /* #5EEAD4 Luminous Mint */
+
+    --color-banana: 250 204 21;            /* #FACC15 Warm Amber Gold */
+    --color-banana-soft: 40 33 17;         /* #282111 Deep Honey Tint */
+    --color-banana-ink: 253 224 71;        /* #FDE047 Soft Gold */
+
+    --color-cta: 244 244 245;              /* #F4F4F5 Porcelain CTA */
+    --color-cta-ink: 12 13 15;             /* #0C0D0F Obsidian Ink */
+
+    --line-subtle: rgba(255, 255, 255, 0.07);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --line-inner-glow: rgba(255, 255, 255, 0.09);
+
+    --shadow-gallery: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 8px 24px -14px rgba(0, 0, 0, 0.65);
+    --shadow-gallery-hover: 0 1px 0 rgba(255, 255, 255, 0.1) inset, 0 18px 40px -12px rgba(0, 0, 0, 0.85);
+    --shadow-float: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 22px 54px -12px rgba(0, 0, 0, 0.85);
+    --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 30px 72px -12px rgba(0, 0, 0, 0.92);
+
+    --shimmer-base: rgba(255, 255, 255, 0.04);
+    --shimmer-highlight: rgba(255, 255, 255, 0.095);
+    --checker-a: #16191e;
+    --checker-b: #1e2229;
+  }
+
+  html {
+    background-color: rgb(var(--color-canvas));
+    color: rgb(var(--color-ink));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background-color: rgb(var(--color-canvas));
+    color: rgb(var(--color-ink));
+    transition: background-color 280ms ease, color 280ms ease;
+  }
 }
 
-/* 隐藏滚动条但保留功能 */
+/* Hairline borders */
+.border-line {
+  border-color: var(--line-subtle);
+}
+.border-line-strong {
+  border-color: var(--line-strong);
+}
+.surface-hairline {
+  border: 1px solid var(--line-subtle);
+  box-shadow: var(--shadow-gallery);
+}
+.dark .surface-hairline {
+  border-top-color: var(--line-inner-glow);
+}
+
+/* Breathing Daylight / Obsidian Ambient Aura (GPU-composited, zero JS overhead) */
+.ambient-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background-color: rgb(var(--color-canvas));
+}
+
+.ambient-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(88px);
+  will-change: transform;
+  transform: translateZ(0);
+}
+
+.ambient-orb-mint {
+  width: 44vw;
+  height: 44vw;
+  max-width: 680px;
+  max-height: 680px;
+  top: -16vw;
+  left: -8vw;
+  background: radial-gradient(circle, rgba(13, 148, 136, 0.11) 0%, rgba(16, 185, 129, 0.04) 55%, transparent 75%);
+  animation: driftMint 26s ease-in-out infinite alternate;
+}
+
+.dark .ambient-orb-mint {
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.085) 0%, rgba(13, 148, 136, 0.03) 55%, transparent 75%);
+}
+
+.ambient-orb-yuzu {
+  width: 40vw;
+  height: 40vw;
+  max-width: 600px;
+  max-height: 600px;
+  top: -10vw;
+  right: -8vw;
+  background: radial-gradient(circle, rgba(234, 179, 8, 0.1) 0%, rgba(245, 158, 11, 0.035) 55%, transparent 75%);
+  animation: driftYuzu 30s ease-in-out infinite alternate;
+}
+
+.dark .ambient-orb-yuzu {
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.055) 0%, rgba(245, 158, 11, 0.02) 55%, transparent 75%);
+}
+
+.ambient-orb-sky {
+  width: 38vw;
+  height: 38vw;
+  max-width: 560px;
+  max-height: 560px;
+  bottom: -18vw;
+  left: 30vw;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.07) 0%, transparent 72%);
+  animation: driftSky 34s ease-in-out infinite alternate;
+}
+
+.dark .ambient-orb-sky {
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.045) 0%, transparent 72%);
+}
+
+@keyframes driftMint {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(4vw, 3vh, 0) scale(1.08); }
+}
+
+@keyframes driftYuzu {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(-4vw, 4vh, 0) scale(1.06); }
+}
+
+@keyframes driftSky {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(3vw, -3vh, 0) scale(1.1); }
+}
+
+/* Subtle paper dot grain (ultra-refined texture) */
+.studio-grid-bg {
+  background-image: radial-gradient(var(--line-subtle) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* Shimmer skeleton */
+.shimmer-surface {
+  position: relative;
+  overflow: hidden;
+  background: var(--shimmer-base);
+}
+.shimmer-surface::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    var(--shimmer-highlight) 50%,
+    transparent 80%
+  );
+  animation: shimmerSweep 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes shimmerSweep {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Precision transparency checkerboard for GIF studio */
+.checkerboard-bg {
+  background-color: var(--checker-a);
+  background-image:
+    linear-gradient(45deg, var(--checker-b) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--checker-b) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--checker-b) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--checker-b) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* Scrollbar utilities */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -17,11 +239,89 @@ body {
   scrollbar-width: none;
 }
 
-/* 动画 */
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+.custom-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
-.animate-fade-in-up {
-  animation: fadeIn 0.3s ease-out forwards;
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(140, 148, 160, 0.35);
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(140, 148, 160, 0.58);
+}
+
+/* Horizontal fade mask for scrolling tag bars */
+.mask-fade-x {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, black 12px, black calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, black 12px, black calc(100% - 20px), transparent 100%);
+}
+
+/* Rendering helpers */
+.pixelated {
+  image-rendering: pixelated;
+}
+.cursor-zoom-in {
+  cursor: zoom-in;
+}
+.gpu-accelerated {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+.card-visibility {
+  content-visibility: auto;
+  contain-intrinsic-size: 240px 320px;
+}
+
+/* Specular hover glow on cards */
+.card-spotlight {
+  position: relative;
+}
+.card-spotlight::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 280ms ease;
+  background: radial-gradient(
+    260px circle at var(--mouse-x, 50%) var(--mouse-y, 20%),
+    rgba(13, 148, 136, 0.12),
+    transparent 65%
+  );
+  z-index: 15;
+}
+.dark .card-spotlight::before {
+  background: radial-gradient(
+    260px circle at var(--mouse-x, 50%) var(--mouse-y, 20%),
+    rgba(45, 212, 191, 0.14),
+    transparent 65%
+  );
+}
+.card-spotlight:hover::before {
+  opacity: 1;
+}
+
+/* View Transitions API Circular Theme Reveal */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ambient-orb,
+  .shimmer-surface::after {
+    animation: none !important;
+  }
 }
