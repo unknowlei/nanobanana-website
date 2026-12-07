@@ -4,7 +4,7 @@ import {
   ChevronLeft, ChevronRight, CopyPlus, Edit3, Trash2, Smile,
   FileText, MessageSquare, Copy, Check, Maximize2, ExternalLink, X, Image as ImageIcon
 } from 'lucide-react';
-import { getOptimizedUrl, handleImageFallback } from '../../utils/image';
+import { getOptimizedUrl, getImageFallbackChain, handleImageFallback } from '../../utils/image';
 import { copyTextToClipboard } from '../../utils/promptData';
 import { useToast } from '../ui/ToastProvider';
 
@@ -27,6 +27,7 @@ export const PromptViewer = memo(({
   const [lightboxUrl, setLightboxUrl] = useState(null);
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
+  const [imgFallbackStep, setImgFallbackStep] = useState(0);
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
   const imgRef = useRef(null);
 
@@ -65,18 +66,26 @@ export const PromptViewer = memo(({
 
   const safeIdx = currentImages.length > 0 ? Math.min(idx, currentImages.length - 1) : 0;
   const activeImageRawUrl = currentImages[safeIdx] || '';
-  const activeImageSrc = useMemo(
-    () => (activeImageRawUrl ? getOptimizedUrl(activeImageRawUrl, 1200) || activeImageRawUrl : ''),
+  const activeImageChain = useMemo(
+    () => getImageFallbackChain(activeImageRawUrl, 1200),
     [activeImageRawUrl]
   );
+  const activeImageSrc = activeImageChain[imgFallbackStep] || activeImageRawUrl;
 
   // Ensure cached images immediately appear loaded
   useEffect(() => {
+    setImgFallbackStep(0);
     setImgError(false);
     if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
       setImgLoaded(true);
     } else {
       setImgLoaded(false);
+    }
+  }, [activeImageRawUrl]);
+
+  useEffect(() => {
+    if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
+      setImgLoaded(true);
     }
   }, [activeImageSrc]);
 
@@ -151,8 +160,8 @@ export const PromptViewer = memo(({
           referrerPolicy="no-referrer"
           onLoad={() => setImgLoaded(true)}
           onError={() => {
-            if (imgRef.current && imgRef.current.src !== activeImageRawUrl && activeImageRawUrl) {
-              imgRef.current.src = activeImageRawUrl;
+            if (imgFallbackStep + 1 < activeImageChain.length) {
+              setImgFallbackStep((prev) => prev + 1);
             } else {
               setImgError(true);
             }

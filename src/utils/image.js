@@ -8,19 +8,59 @@ export const getOptimizedUrl = (url, width = 400) => {
   if (!trimmed) return "";
   if (trimmed.startsWith('data:image/') || trimmed.startsWith('blob:')) return trimmed;
   if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) return null;
-  if (trimmed.includes('wsrv.nl')) return trimmed;
+  if (trimmed.includes('wsrv.nl') || trimmed.includes('/api/img-proxy')) return trimmed;
   return `https://wsrv.nl/?url=${encodeURIComponent(trimmed)}&w=${width}&q=90&output=webp`;
 };
 
-export const handleImageFallback = (e, rawUrl) => {
+export const getPhotonUrl = (url, width = 600) => {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) return null;
+  // Photon (i0.wp.com) does not handle query-string URLs (like Firebase ?alt=media&token=...) reliably
+  if (trimmed.includes('?') || trimmed.includes('wsrv.nl') || trimmed.includes('wp.com')) return null;
+  const stripped = trimmed.replace(/^https?:\/\//, '');
+  return `https://i0.wp.com/${stripped}?w=${width}&quality=88`;
+};
+
+export const getVercelProxyUrl = (url) => {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) return null;
+  return `/api/img-proxy?url=${encodeURIComponent(trimmed)}`;
+};
+
+export const getImageFallbackChain = (url, width = 600) => {
+  if (!url || typeof url !== 'string') return [];
+  const trimmed = url.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith('data:image/') || trimmed.startsWith('blob:')) return [trimmed];
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) return [];
+
+  const chain = [];
+  const wsrv = getOptimizedUrl(trimmed, width);
+  if (wsrv) chain.push(wsrv);
+
+  const photon = getPhotonUrl(trimmed, width);
+  if (photon) chain.push(photon);
+
+  const proxy = getVercelProxyUrl(trimmed);
+  if (proxy) chain.push(proxy);
+
+  chain.push(trimmed);
+  return Array.from(new Set(chain));
+};
+
+export const handleImageFallback = (e, rawUrl, width = 400) => {
   const img = e?.currentTarget;
   if (!img || !rawUrl) return;
-  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
-  if (!trimmed) return;
-  if (img.dataset.fallbackApplied === 'true') return;
-  img.dataset.fallbackApplied = 'true';
-  if (img.src !== trimmed) {
-    img.src = trimmed;
+  const chain = getImageFallbackChain(rawUrl, width);
+  if (chain.length === 0) return;
+
+  const currentStep = parseInt(img.dataset.fallbackStep || '0', 10);
+  const nextStep = currentStep + 1;
+  if (nextStep < chain.length) {
+    img.dataset.fallbackStep = String(nextStep);
+    img.src = chain[nextStep];
   }
 };
 

@@ -1,27 +1,28 @@
 import React, { useState, useMemo, useEffect, useRef, memo } from 'react';
-import { Image as ImageIcon } from 'lucide-react';
-import { getOptimizedUrl } from '../../utils/image';
+import { Image as ImageIcon, RefreshCw } from 'lucide-react';
+import { getImageFallbackChain } from '../../utils/image';
 
 export const LazyImage = memo(({ src, alt, className = '', imgClassName = '', width = 400, objectFit = 'cover', ...props }) => {
   const rawSrc = typeof src === 'string' ? src.trim() : '';
-  const optimizedSrc = useMemo(() => getOptimizedUrl(rawSrc, width), [rawSrc, width]);
+  const chain = useMemo(() => getImageFallbackChain(rawSrc, width), [rawSrc, width]);
 
-  const [useRawFallback, setUseRawFallback] = useState(false);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [retrySeed, setRetrySeed] = useState(0);
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(false);
   const imgRef = useRef(null);
 
-  const activeSrc = useRawFallback ? rawSrc : (optimizedSrc || rawSrc);
+  const activeSrc = chain[stepIndex] || '';
 
   useEffect(() => {
-    setUseRawFallback(false);
+    setStepIndex(0);
     setHasError(false);
     if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
       setIsLoaded(true);
     } else {
       setIsLoaded(false);
     }
-  }, [rawSrc, optimizedSrc]);
+  }, [rawSrc, width, retrySeed]);
 
   useEffect(() => {
     if (imgRef.current && imgRef.current.complete && imgRef.current.naturalWidth > 0) {
@@ -34,8 +35,22 @@ export const LazyImage = memo(({ src, alt, className = '', imgClassName = '', wi
 
   if (!activeSrc || hasError) {
     return (
-      <div className={`flex items-center justify-center text-ink-subtle ${wrapperClass}`}>
+      <div className={`flex flex-col items-center justify-center gap-1.5 text-ink-subtle ${wrapperClass}`}>
         <ImageIcon size={20} strokeWidth={1.6} />
+        {rawSrc && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setRetrySeed((n) => n + 1);
+            }}
+            className="pointer-events-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-surface/90 border border-line text-ink-muted hover:text-ink transition-colors"
+            title="原图床繁忙或已失效，点击重试加载"
+          >
+            <RefreshCw size={9} />
+            重试
+          </button>
+        )}
       </div>
     );
   }
@@ -52,8 +67,8 @@ export const LazyImage = memo(({ src, alt, className = '', imgClassName = '', wi
         referrerPolicy="no-referrer"
         onLoad={() => setIsLoaded(true)}
         onError={() => {
-          if (!useRawFallback && rawSrc && activeSrc !== rawSrc) {
-            setUseRawFallback(true);
+          if (stepIndex + 1 < chain.length) {
+            setStepIndex((prev) => prev + 1);
           } else {
             setHasError(true);
           }
