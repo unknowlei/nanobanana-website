@@ -121,54 +121,53 @@
 .ambient-orb {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(88px);
   will-change: transform;
   transform: translateZ(0);
 }
 
 .ambient-orb-mint {
-  width: 44vw;
-  height: 44vw;
-  max-width: 680px;
-  max-height: 680px;
-  top: -16vw;
-  left: -8vw;
-  background: radial-gradient(circle, rgba(13, 148, 136, 0.11) 0%, rgba(16, 185, 129, 0.04) 55%, transparent 75%);
-  animation: driftMint 26s ease-in-out infinite alternate;
+  width: 52vw;
+  height: 52vw;
+  max-width: 780px;
+  max-height: 780px;
+  top: -18vw;
+  left: -10vw;
+  background: radial-gradient(circle, rgba(13, 148, 136, 0.095) 0%, rgba(16, 185, 129, 0.04) 42%, transparent 70%);
+  animation: driftMint 28s ease-in-out infinite alternate;
 }
 
 .dark .ambient-orb-mint {
-  background: radial-gradient(circle, rgba(45, 212, 191, 0.085) 0%, rgba(13, 148, 136, 0.03) 55%, transparent 75%);
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.075) 0%, rgba(13, 148, 136, 0.025) 42%, transparent 70%);
 }
 
 .ambient-orb-yuzu {
-  width: 40vw;
-  height: 40vw;
-  max-width: 600px;
-  max-height: 600px;
-  top: -10vw;
-  right: -8vw;
-  background: radial-gradient(circle, rgba(234, 179, 8, 0.1) 0%, rgba(245, 158, 11, 0.035) 55%, transparent 75%);
-  animation: driftYuzu 30s ease-in-out infinite alternate;
+  width: 48vw;
+  height: 48vw;
+  max-width: 720px;
+  max-height: 720px;
+  top: -12vw;
+  right: -10vw;
+  background: radial-gradient(circle, rgba(234, 179, 8, 0.09) 0%, rgba(245, 158, 11, 0.03) 42%, transparent 70%);
+  animation: driftYuzu 32s ease-in-out infinite alternate;
 }
 
 .dark .ambient-orb-yuzu {
-  background: radial-gradient(circle, rgba(250, 204, 21, 0.055) 0%, rgba(245, 158, 11, 0.02) 55%, transparent 75%);
+  background: radial-gradient(circle, rgba(250, 204, 21, 0.05) 0%, rgba(245, 158, 11, 0.018) 42%, transparent 70%);
 }
 
 .ambient-orb-sky {
-  width: 38vw;
-  height: 38vw;
-  max-width: 560px;
-  max-height: 560px;
-  bottom: -18vw;
-  left: 30vw;
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.07) 0%, transparent 72%);
-  animation: driftSky 34s ease-in-out infinite alternate;
+  width: 44vw;
+  height: 44vw;
+  max-width: 660px;
+  max-height: 660px;
+  bottom: -20vw;
+  left: 28vw;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.065) 0%, transparent 68%);
+  animation: driftSky 36s ease-in-out infinite alternate;
 }
 
 .dark .ambient-orb-sky {
-  background: radial-gradient(circle, rgba(45, 212, 191, 0.045) 0%, transparent 72%);
+  background: radial-gradient(circle, rgba(45, 212, 191, 0.04) 0%, transparent 68%);
 }
 
 @keyframes driftMint {

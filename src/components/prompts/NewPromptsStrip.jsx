@@ -13,7 +13,7 @@ export const NewPromptsStrip = ({
   setShowRestrictedInNew,
   isAdmin,
   onCardClick,
-  isFavorite,
+  favoriteIdSet,
   onToggleFavorite,
   onBlacklist,
 }) => {
@@ -80,15 +80,10 @@ export const NewPromptsStrip = ({
                   key={`new-${prompt.id}`}
                   prompt={prompt}
                   isAdmin={isAdmin}
-                  draggedItem={null}
-                  dragOverTarget={null}
-                  handleDragStart={() => {}}
-                  handleDragEnd={() => {}}
-                  handleDragOver={() => {}}
-                  handleDragEnter={() => {}}
-                  handleDrop={() => {}}
+                  isDragTarget={false}
+                  isBeingDragged={false}
                   onClick={onCardClick}
-                  isFavorite={isFavorite(prompt.id)}
+                  isFavorite={favoriteIdSet.has(prompt.id)}
                   onToggleFavorite={onToggleFavorite}
                   onBlacklist={onBlacklist}
                   isNew={true}

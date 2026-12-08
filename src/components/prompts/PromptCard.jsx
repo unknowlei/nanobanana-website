@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef, memo } from 'react';
-import { motion } from 'framer-motion';
 import { Image as ImageIcon, Layers, Heart, EyeOff, Check, Square, Copy } from 'lucide-react';
 import { LazyImage } from '../ui/LazyImage';
 import { copyTextToClipboard } from '../../utils/promptData';
@@ -7,9 +6,10 @@ import { useToast } from '../ui/ToastProvider';
 
 export const PromptCard = memo(({
   prompt,
+  sectionId = null,
   isAdmin,
-  draggedItem,
-  dragOverTarget,
+  isDragTarget = false,
+  isBeingDragged = false,
   handleDragStart,
   handleDragEnd,
   handleDragOver,
@@ -78,18 +78,15 @@ export const PromptCard = memo(({
     }
   };
 
-  const isDragTarget = dragOverTarget === prompt.id && draggedItem?.type === 'PROMPT';
-  const isBeingDragged = draggedItem?.data?.id === prompt.id;
-
   return (
     <div
       ref={cardRef}
       draggable={isAdmin}
-      onDragStart={(e) => handleDragStart(e, 'PROMPT', prompt)}
-      onDragEnd={handleDragEnd}
-      onDragOver={handleDragOver}
-      onDragEnter={(e) => handleDragEnter(e, prompt.id)}
-      onDrop={(e) => handleDrop(e, prompt.id, 'PROMPT')}
+      onDragStart={isAdmin ? (e) => handleDragStart(e, 'PROMPT', prompt, sectionId) : undefined}
+      onDragEnd={isAdmin ? handleDragEnd : undefined}
+      onDragOver={isAdmin ? handleDragOver : undefined}
+      onDragEnter={isAdmin ? (e) => handleDragEnter(e, prompt.id) : undefined}
+      onDrop={isAdmin ? (e) => handleDrop(e, prompt.id, 'PROMPT', sectionId) : undefined}
       onClick={(e) => {
         e.stopPropagation();
         onClick(prompt);
@@ -97,7 +94,7 @@ export const PromptCard = memo(({
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onMouseMove={handleMouseMove}
-      className={`card-spotlight gpu-accelerated group bg-surface rounded-2xl overflow-hidden cursor-pointer aspect-[3/4] flex flex-col relative border transition-all duration-300 ease-out ${
+      className={`card-spotlight group bg-surface rounded-2xl overflow-hidden cursor-pointer aspect-[3/4] flex flex-col relative border transition-[transform,box-shadow,border-color] duration-200 ease-out ${
         isDragTarget
           ? 'border-accent ring-2 ring-accent/40 scale-[1.03] z-20 shadow-float'
           : isSelected
@@ -113,10 +110,10 @@ export const PromptCard = memo(({
             e.stopPropagation();
             onToggleSelect(prompt.id);
           }}
-          className={`absolute top-2.5 left-2.5 z-30 w-7 h-7 rounded-full border flex items-center justify-center shadow-sm transition-all ${
+          className={`absolute top-2.5 left-2.5 z-30 w-7 h-7 rounded-full border flex items-center justify-center shadow-sm transition-all active:scale-90 ${
             isSelected
               ? 'bg-emerald-500 text-white border-emerald-500 scale-105'
-              : 'bg-surface/90 text-ink-muted border-line hover:text-emerald-500 hover:border-emerald-400'
+              : 'bg-surface/95 text-ink-muted border-line hover:text-emerald-500 hover:border-emerald-400'
           }`}
           title={isSelected ? '取消选择' : '选择提示词'}
         >
@@ -137,12 +134,12 @@ export const PromptCard = memo(({
             />
 
             {/* Soft top gradient for legibility of badges */}
-            <div className="absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+            <div className="absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/30 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none" />
 
             {/* Multi-image Segmented Story Progress Bar */}
             {images.length > 1 && (
               <div
-                className={`absolute top-2 left-2.5 right-2.5 flex gap-1 z-20 transition-opacity duration-300 pointer-events-none ${
+                className={`absolute top-2 left-2.5 right-2.5 flex gap-1 z-20 transition-opacity duration-200 pointer-events-none ${
                   isHovering ? 'opacity-100' : 'opacity-0'
                 }`}
               >
@@ -160,7 +157,7 @@ export const PromptCard = memo(({
 
             {/* Multi-image count pill */}
             {images.length > 1 && (
-              <div className="absolute bottom-2.5 left-2.5 bg-black/55 backdrop-blur-md text-white font-mono text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm pointer-events-none">
+              <div className="absolute bottom-2.5 left-2.5 bg-black/70 text-white font-mono text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1 shadow-sm pointer-events-none">
                 <Layers size={10} />
                 <span>
                   {currentImgIdx + 1}/{images.length}
@@ -170,7 +167,7 @@ export const PromptCard = memo(({
 
             {/* Variant Badge */}
             {prompt.similar && prompt.similar.length > 0 && (
-              <div className="absolute top-2.5 right-2.5 bg-ink/80 dark:bg-black/75 backdrop-blur-md text-white font-mono text-[10px] px-2 py-0.5 rounded-full font-semibold shadow-sm border border-white/15 pointer-events-none">
+              <div className="absolute top-2.5 right-2.5 bg-black/75 text-white font-mono text-[10px] px-2 py-0.5 rounded-full font-semibold shadow-sm border border-white/15 pointer-events-none">
                 +{prompt.similar.length} 变体
               </div>
             )}
@@ -191,35 +188,33 @@ export const PromptCard = memo(({
           </div>
         )}
 
-        {/* Hover Floating Quick-Action Pill on Artwork Corner (never squeezes footer tags) */}
+        {/* Hover Floating Quick-Action Pill (pure CSS, zero Framer Motion overhead per card) */}
         <div className="absolute bottom-2.5 right-2.5 z-20 flex items-center gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-all duration-200 translate-y-1 group-hover:translate-y-0">
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.88 }}
             onClick={handleQuickCopy}
-            className={`w-7 h-7 rounded-full backdrop-blur-md flex items-center justify-center shadow-sm border border-white/15 transition-colors ${
+            className={`w-7 h-7 rounded-full flex items-center justify-center shadow-sm border border-white/15 transition-all active:scale-90 ${
               justCopied
                 ? 'bg-emerald-500 text-white'
-                : 'bg-black/55 hover:bg-black/75 text-white'
+                : 'bg-black/70 hover:bg-black/90 text-white'
             }`}
             title="快捷复制提示词"
           >
             {justCopied ? <Check size={12} strokeWidth={2.6} /> : <Copy size={12} />}
-          </motion.button>
+          </button>
 
           {onBlacklist && (
-            <motion.button
+            <button
               type="button"
-              whileTap={{ scale: 0.88 }}
               onClick={(e) => {
                 e.stopPropagation();
                 onBlacklist(prompt);
               }}
-              className="w-7 h-7 rounded-full bg-black/55 hover:bg-rose-500 text-white backdrop-blur-md flex items-center justify-center shadow-sm border border-white/15 transition-colors"
+              className="w-7 h-7 rounded-full bg-black/70 hover:bg-rose-500 text-white flex items-center justify-center shadow-sm border border-white/15 transition-all active:scale-90"
               title="拉黑隐藏"
             >
               <EyeOff size={12} />
-            </motion.button>
+            </button>
           )}
         </div>
       </div>
@@ -249,24 +244,21 @@ export const PromptCard = memo(({
             )}
           </div>
 
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.8 }}
-            animate={isFavorite ? { scale: [1, 1.25, 1] } : { scale: 1 }}
-            transition={{ duration: 0.25 }}
             onClick={(e) => {
               e.stopPropagation();
               onToggleFavorite(prompt);
             }}
-            className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center transition-colors ${
+            className={`shrink-0 w-7 h-7 rounded-full flex items-center justify-center transition-all active:scale-75 ${
               isFavorite
-                ? 'text-rose-500 bg-rose-500/12'
+                ? 'text-rose-500 bg-rose-500/12 scale-105'
                 : 'text-ink-subtle hover:text-rose-500 hover:bg-surface-muted'
             }`}
             title={isFavorite ? '取消收藏' : '收藏到右侧栏'}
           >
             <Heart size={14} fill={isFavorite ? 'currentColor' : 'none'} />
-          </motion.button>
+          </button>
         </div>
       </div>
     </div>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Cloud, CheckSquare, FolderPlus, Edit2, FolderOutput, X, ArrowUpCircle
+  Cloud, CheckSquare, FolderPlus, ArrowUpCircle
 } from 'lucide-react';
 import {
   getPendingSubmissions,
@@ -15,8 +15,6 @@ import {
   getAdminRequestHeaders,
 } from './firebase';
 import { useTheme } from './hooks/useTheme';
-import { useImageDimensions } from './hooks/useImageDimensions';
-import { getAdaptiveModalStyle } from './utils/image';
 import {
   DATA_SOURCE_URL,
   LOCAL_FALLBACK_URL,
@@ -33,11 +31,10 @@ import { FilterBar } from './components/layout/FilterBar';
 import { SiteNoticeBanner } from './components/layout/SiteNoticeBanner';
 import { NewPromptsStrip } from './components/prompts/NewPromptsStrip';
 import { PromptSection } from './components/prompts/PromptSection';
-import { PromptViewer } from './components/prompts/PromptViewer';
-import { PromptForm } from './components/prompts/PromptForm';
 import { FavoritesDrawer } from './components/sidebar/FavoritesDrawer';
 import { GifMakerModule } from './components/gif/GifMakerModule';
 import { SubmissionModal } from './components/modals/SubmissionModal';
+import { PromptDetailModal } from './components/modals/PromptDetailModal';
 import {
   MoveToSectionModal,
   RestrictedWarningModal,
@@ -48,10 +45,6 @@ import {
 import { PendingSubmissionsPanel } from './components/admin/PendingSubmissionsPanel';
 import { SubmissionReviewModal } from './components/admin/SubmissionReviewModal';
 import { RejectedBinModal } from './components/admin/RejectedBinModal';
-
-const ITEMS_PER_PAGE = 24;
-const LOAD_MORE_SCROLL_THRESHOLD = 0.6;
-const LOAD_MORE_REARM_VIEWPORT_RATIO = 0.25;
 
 export default function App() {
   const { isDark, toggleTheme } = useTheme();
@@ -68,7 +61,6 @@ export default function App() {
   const [loadError, setLoadError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTags, setSelectedTags] = useState([]);
-  const [visibleCount, setVisibleCount] = useState(ITEMS_PER_PAGE);
   const [draggedItem, setDraggedItem] = useState(null);
   const [dragOverTarget, setDragOverTarget] = useState(null);
 
@@ -138,10 +130,13 @@ export default function App() {
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const lastScrollYRef = useRef(0);
-  const lastLoadHeightRef = useRef(0);
-  const lastLoadScrollYRef = useRef(Number.NEGATIVE_INFINITY);
   const scrollFrameRef = useRef(null);
   const hideBackToTopTimerRef = useRef(null);
+  const editingPromptIdRef = useRef(null);
+  const favoritesRef = useRef([]);
+
+  editingPromptIdRef.current = editingPrompt?.id || null;
+  favoritesRef.current = favorites;
 
   const [isSectionNavOpen, setIsSectionNavOpen] = useState(false);
   const sectionNavRef = useRef(null);
@@ -156,31 +151,6 @@ export default function App() {
     if (storedLastVisit) return parseInt(storedLastVisit, 10);
     return Date.now();
   });
-
-  // Adaptive prompt modal image dimensions
-  const editingPromptFirstImage = useMemo(() => {
-    if (!isPromptModalOpen || !editingPrompt) return null;
-    const images =
-      Array.isArray(editingPrompt.images) && editingPrompt.images.length > 0
-        ? editingPrompt.images
-        : editingPrompt.image
-        ? [editingPrompt.image]
-        : [];
-    return images.length > 0 ? images[0] : null;
-  }, [editingPrompt, isPromptModalOpen]);
-
-  const {
-    orientation: imageOrientation,
-    aspectRatio: imageAspectRatio,
-    isLoading: isImageLoading,
-  } = useImageDimensions(editingPromptFirstImage);
-
-  const adaptiveModalStyle = useMemo(() => {
-    if (!editingPromptFirstImage || isImageLoading) {
-      return { maxWidth: '768px' };
-    }
-    return getAdaptiveModalStyle(imageOrientation, imageAspectRatio);
-  }, [editingPromptFirstImage, imageOrientation, imageAspectRatio, isImageLoading]);
 
   // Global Esc shortcut to close top modal
   useEffect(() => {
@@ -236,7 +206,7 @@ export default function App() {
     localStorage.setItem('nanobanana_blacklist_no_confirm', suppressBlacklistConfirm ? 'true' : 'false');
   }, [suppressBlacklistConfirm]);
 
-  // Scroll listener (infinite append + back-to-top + header elevation)
+  // Scroll listener (back-to-top + header elevation)
   useEffect(() => {
     localStorage.setItem('nanobanana_last_visit', Date.now().toString());
     const handleScroll = () => {
@@ -245,31 +215,15 @@ export default function App() {
         scrollFrameRef.current = null;
 
         const currentScrollY = window.scrollY;
-        setIsScrolled(currentScrollY > 12);
-
-        const documentHeight = document.documentElement.scrollHeight;
-        const scrollProgress =
-          documentHeight > 0 ? (currentScrollY + window.innerHeight) / documentHeight : 0;
-        const hasScrolledFarEnough =
-          currentScrollY - lastLoadScrollYRef.current >=
-          window.innerHeight * LOAD_MORE_REARM_VIEWPORT_RATIO;
-
-        if (
-          scrollProgress >= LOAD_MORE_SCROLL_THRESHOLD &&
-          hasScrolledFarEnough &&
-          documentHeight !== lastLoadHeightRef.current
-        ) {
-          lastLoadScrollYRef.current = currentScrollY;
-          lastLoadHeightRef.current = documentHeight;
-          setVisibleCount((prev) => prev + ITEMS_PER_PAGE);
-        }
+        const nextScrolled = currentScrollY > 12;
+        setIsScrolled((prev) => (prev === nextScrolled ? prev : nextScrolled));
 
         if (currentScrollY < lastScrollYRef.current && currentScrollY > 240) {
           if (hideBackToTopTimerRef.current !== null) {
             window.clearTimeout(hideBackToTopTimerRef.current);
             hideBackToTopTimerRef.current = null;
           }
-          setShowBackToTop(true);
+          setShowBackToTop((prev) => (prev ? prev : true));
         } else if (currentScrollY > lastScrollYRef.current) {
           if (hideBackToTopTimerRef.current !== null) {
             window.clearTimeout(hideBackToTopTimerRef.current);
@@ -280,7 +234,7 @@ export default function App() {
           }, 1100);
         }
         if (currentScrollY <= 120) {
-          setShowBackToTop(false);
+          setShowBackToTop((prev) => (prev ? false : prev));
         }
         lastScrollYRef.current = currentScrollY;
       });
@@ -1200,17 +1154,20 @@ export default function App() {
     [toast]
   );
 
-  const handleSectionToggle = (section) => {
-    if (section.isCollapsed && section.isRestricted && !isAdmin) {
-      setPendingRestrictedSectionId(section.id);
-      return;
-    }
-    setSections((prev) =>
-      prev.map((s) => (s.id === section.id ? { ...s, isCollapsed: !s.isCollapsed } : s))
-    );
-  };
+  const handleSectionToggle = useCallback(
+    (section) => {
+      if (section.isCollapsed && section.isRestricted && !isAdmin) {
+        setPendingRestrictedSectionId(section.id);
+        return;
+      }
+      setSections((prev) =>
+        prev.map((s) => (s.id === section.id ? { ...s, isCollapsed: !s.isCollapsed } : s))
+      );
+    },
+    [isAdmin]
+  );
 
-  const confirmRestrictedOpen = () => {
+  const confirmRestrictedOpen = useCallback(() => {
     if (pendingRestrictedSectionId) {
       setSections((prev) =>
         prev.map((s) =>
@@ -1219,13 +1176,15 @@ export default function App() {
       );
       setPendingRestrictedSectionId(null);
     }
-  };
+  }, [pendingRestrictedSectionId]);
 
   const toggleFavorite = useCallback(
     (prompt) => {
-      const exists = favorites.some((p) => p.id === prompt.id);
+      const exists = favoritesRef.current.some((p) => p.id === prompt.id);
       setFavorites((prev) =>
-        exists ? prev.filter((p) => p.id !== prompt.id) : [prompt, ...prev.filter((p) => p.id !== prompt.id)]
+        exists
+          ? prev.filter((p) => p.id !== prompt.id)
+          : [prompt, ...prev.filter((p) => p.id !== prompt.id)]
       );
       if (exists) {
         toast.info(`已取消收藏「${prompt.title || '提示词'}」`);
@@ -1233,10 +1192,10 @@ export default function App() {
         toast.success(`已收藏「${prompt.title || '提示词'}」`);
       }
     },
-    [favorites, toast]
+    [toast]
   );
 
-  const isFavorite = useCallback((promptId) => favorites.some((f) => f.id === promptId), [favorites]);
+  const favoriteIdSet = useMemo(() => new Set(favorites.map((f) => f.id)), [favorites]);
 
   const addToBlacklist = useCallback(
     (prompt) => {
@@ -1248,7 +1207,7 @@ export default function App() {
         next.delete(prompt.id);
         return next;
       });
-      if (editingPrompt?.id === prompt.id) {
+      if (editingPromptIdRef.current === prompt.id) {
         setIsPromptModalOpen(false);
         setEditingPrompt(null);
         setIsViewingFavorite(false);
@@ -1256,7 +1215,7 @@ export default function App() {
       }
       toast.info(`已隐藏「${prompt.title || '提示词'}」`);
     },
-    [editingPrompt, toast]
+    [toast]
   );
 
   const handleBlacklistClick = useCallback(
@@ -1526,18 +1485,51 @@ export default function App() {
     e.target.value = '';
   };
 
-  const handleDeleteSection = async (section) => {
-    const ok = await confirm({
-      title: `删除分区「${section.title}」`,
-      message: `该分区内包含 ${section.prompts.length} 个提示词，删除后不可直接撤销，确定删除吗？`,
-      confirmText: '确认删除',
-      danger: true,
-    });
-    if (ok) {
-      setSections((prev) => prev.filter((s) => s.id !== section.id));
-      toast.info(`已删除分区「${section.title}」`);
-    }
-  };
+  const handleDeleteSection = useCallback(
+    async (section) => {
+      const ok = await confirm({
+        title: `删除分区「${section.title}」`,
+        message: `该分区内包含 ${section.prompts.length} 个提示词，删除后不可直接撤销，确定删除吗？`,
+        confirmText: '确认删除',
+        danger: true,
+      });
+      if (ok) {
+        setSections((prev) => prev.filter((s) => s.id !== section.id));
+        toast.info(`已删除分区「${section.title}」`);
+      }
+    },
+    [confirm, toast]
+  );
+
+  const handleEditSection = useCallback((sec) => {
+    setEditingSection(sec);
+    setIsSectionModalOpen(true);
+  }, []);
+
+  const handleClosePromptModal = useCallback(() => {
+    setIsPromptModalOpen(false);
+    setIsViewingFavorite(false);
+    setIsLocalEditing(false);
+  }, []);
+
+  const handleOpenMoveModalFromDetail = useCallback(
+    (prompt) => {
+      const currentSection = sections.find((s) => s.prompts.some((p) => p.id === prompt.id));
+      if (currentSection) {
+        setMoveModalData({ prompt, currentSectionId: currentSection.id });
+      }
+    },
+    [sections]
+  );
+
+  const handleDeletePromptFromDetail = useCallback(
+    (id) => {
+      const currentSection = sections.find((s) => s.prompts.some((p) => p.id === id));
+      if (currentSection) handleDeletePrompt(id, currentSection.id);
+      setIsPromptModalOpen(false);
+    },
+    [sections, handleDeletePrompt]
+  );
 
   const handleSaveSectionSettings = () => {
     if (!editingSection?.title?.trim()) {
@@ -1577,16 +1569,6 @@ export default function App() {
     }
     setIsSectionModalOpen(false);
   };
-
-  // Compute paginated slice per section cleanly
-  let renderedCount = 0;
-  const sectionsWithVisiblePrompts = filteredSections.map((section) => {
-    if (section.isCollapsed) return { section, visiblePrompts: [] };
-    const remaining = Math.max(0, visibleCount - renderedCount);
-    const slice = section.prompts.slice(0, remaining);
-    renderedCount += slice.length;
-    return { section, visiblePrompts: slice };
-  });
 
   const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 768;
 
@@ -1729,7 +1711,7 @@ export default function App() {
               setShowRestrictedInNew={setShowRestrictedInNew}
               isAdmin={isAdmin}
               onCardClick={handleCardClick}
-              isFavorite={isFavorite}
+              favoriteIdSet={favoriteIdSet}
               onToggleFavorite={toggleFavorite}
               onBlacklist={handleBlacklistClick}
             />
@@ -1755,11 +1737,10 @@ export default function App() {
               )}
             </AnimatePresence>
 
-            {sectionsWithVisiblePrompts.map(({ section, visiblePrompts }) => (
+            {filteredSections.map((section) => (
               <PromptSection
                 key={section.id}
                 section={section}
-                visiblePrompts={visiblePrompts}
                 isAdmin={isAdmin}
                 draggedItem={draggedItem}
                 dragOverTarget={dragOverTarget}
@@ -1772,13 +1753,10 @@ export default function App() {
                 selectedPromptIds={selectedPromptIds}
                 onBulkMovePrompts={handleBulkMovePrompts}
                 onClearSelection={clearPromptSelection}
-                onEditSection={(sec) => {
-                  setEditingSection(sec);
-                  setIsSectionModalOpen(true);
-                }}
+                onEditSection={handleEditSection}
                 onDeleteSection={handleDeleteSection}
                 onCardClick={handleCardClick}
-                isFavorite={isFavorite}
+                favoriteIdSet={favoriteIdSet}
                 onToggleFavorite={toggleFavorite}
                 onBlacklist={handleBlacklistClick}
                 isNewItem={isNewItem}
@@ -1817,13 +1795,6 @@ export default function App() {
                 </span>
                 <span className="font-semibold text-sm">新建一个分区</span>
               </button>
-            )}
-
-            {renderedCount >= visibleCount && (
-              <div className="flex items-center justify-center py-8 gap-2 text-ink-subtle text-xs font-mono">
-                <span className="w-1.5 h-1.5 rounded-full bg-accent animate-ping" />
-                下滑继续加载更多提示词...
-              </div>
             )}
           </>
         )}
@@ -1903,131 +1874,23 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Adaptive Prompt Detail / Edit Modal */}
+      {/* Adaptive Prompt Detail / Edit Modal (isolated state to avoid gallery re-renders) */}
       <AnimatePresence>
         {isPromptModalOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            onClick={() => {
-              setIsPromptModalOpen(false);
-              setIsViewingFavorite(false);
-              setIsLocalEditing(false);
-            }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-2.5 md:p-5 bg-black/50 dark:bg-black/75 backdrop-blur-md"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 14 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 10 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-              onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              className="bg-surface-elevated surface-hairline w-full max-h-[92vh] md:max-h-[94vh] rounded-2xl md:rounded-2.5xl overflow-hidden flex flex-col p-4 md:p-6 shadow-panel"
-              style={adaptiveModalStyle}
-            >
-              <div className="flex justify-between items-center mb-3 md:mb-4 border-b border-line pb-3 gap-2">
-                <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                  <div className="w-8 h-8 md:w-9 md:h-9 bg-accent-soft border border-accent/20 rounded-xl flex items-center justify-center text-accent-ink shrink-0">
-                    <Edit2 size={15} />
-                  </div>
-                  <div className="flex items-center gap-2 min-w-0">
-                    <h3 className="font-extrabold text-base md:text-lg text-ink truncate">
-                      {editingPrompt && !isAdmin && !isLocalEditing
-                        ? editingPrompt.title
-                        : editingPrompt
-                        ? '编辑盒子'
-                        : '新建盒子'}
-                    </h3>
-                    {isViewingFavorite && editingPrompt && (
-                      <span className="shrink-0 text-[10px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 px-2 py-0.5 rounded-full hidden sm:inline">
-                        本地收藏
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {isAdmin && editingPrompt && editingPrompt.id && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const currentSection = sections.find((s) =>
-                        s.prompts.some((p) => p.id === editingPrompt.id)
-                      );
-                      if (currentSection) {
-                        setMoveModalData({ prompt: editingPrompt, currentSectionId: currentSection.id });
-                      }
-                    }}
-                    className="px-3 py-1.5 bg-accent-soft text-accent-ink border border-accent/25 hover:bg-accent hover:text-white dark:hover:text-slate-950 text-xs font-semibold rounded-xl transition-all flex items-center gap-1 shrink-0"
-                  >
-                    <FolderOutput size={13} />
-                    <span className="hidden sm:inline">移动分区</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsPromptModalOpen(false);
-                    setIsViewingFavorite(false);
-                    setIsLocalEditing(false);
-                  }}
-                  className="w-8 h-8 flex items-center justify-center rounded-xl bg-surface-muted hover:bg-line text-ink-muted hover:text-ink transition-colors shrink-0"
-                  aria-label="关闭弹窗"
-                >
-                  <X size={17} />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto custom-scrollbar pr-1 md:pr-2">
-                {isAdmin ? (
-                  <PromptForm
-                    initialData={editingPrompt}
-                    commonTags={commonTags}
-                    setCommonTags={setCommonTags}
-                    onSave={handleSavePrompt}
-                    onDelete={(id) => {
-                      const currentSection = sections.find((s) => s.prompts.some((p) => p.id === id));
-                      if (currentSection) handleDeletePrompt(id, currentSection.id);
-                      setIsPromptModalOpen(false);
-                    }}
-                  />
-                ) : isLocalEditing ? (
-                  <PromptForm
-                    initialData={editingPrompt}
-                    commonTags={commonTags}
-                    setCommonTags={setCommonTags}
-                    onSave={handleSavePrompt}
-                  />
-                ) : editingPrompt && !isViewingFavorite ? (
-                  <PromptViewer
-                    prompt={editingPrompt}
-                    onSubmissionAction={openSubmissionModal}
-                    orientation={imageOrientation}
-                    isFromFavorite={false}
-                  />
-                ) : editingPrompt && isViewingFavorite ? (
-                  <PromptViewer
-                    prompt={editingPrompt}
-                    onSubmissionAction={openSubmissionModal}
-                    orientation={imageOrientation}
-                    isFromFavorite={true}
-                    onLocalAction={handleLocalAction}
-                  />
-                ) : (
-                  <PromptForm
-                    initialData={null}
-                    commonTags={commonTags}
-                    setCommonTags={setCommonTags}
-                    onSave={handleSavePrompt}
-                  />
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
+          <PromptDetailModal
+            editingPrompt={editingPrompt}
+            isAdmin={isAdmin}
+            isViewingFavorite={isViewingFavorite}
+            isLocalEditing={isLocalEditing}
+            commonTags={commonTags}
+            setCommonTags={setCommonTags}
+            onSavePrompt={handleSavePrompt}
+            onDeletePrompt={handleDeletePromptFromDetail}
+            onOpenMoveModal={handleOpenMoveModalFromDetail}
+            onSubmissionAction={openSubmissionModal}
+            onLocalAction={handleLocalAction}
+            onClose={handleClosePromptModal}
+          />
         )}
       </AnimatePresence>
 
