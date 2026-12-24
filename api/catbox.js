@@ -1,7 +1,6 @@
 // Vercel Serverless Function - 稳定永久图床上传（主通道：GitHub uploads 独立媒体分支，自动防触发部署）
 const GITHUB_REPO = (process.env.GITHUB_REPO || 'unknowlei/nanobanana-website').trim();
 const GITHUB_UPLOAD_BRANCH = (process.env.GITHUB_UPLOAD_BRANCH || 'uploads').trim();
-const FREEIMAGE_API_KEY = process.env.FREEIMAGE_API_KEY || '6d207e02198a847aa98d0a2a901485a5';
 const FIREBASE_BUCKET = 'nano-banana-d0fe0.firebasestorage.app';
 
 const ALLOWED_EXT = new Set(['png', 'jpg', 'jpeg', 'webp', 'gif']);
@@ -86,29 +85,34 @@ export default async function handler(req, res) {
     }
 
     // 通道 2：Freeimage.host 兜底
-    try {
-      const body = new URLSearchParams();
-      body.append('key', FREEIMAGE_API_KEY);
-      body.append('action', 'upload');
-      body.append('source', base64);
-      body.append('format', 'json');
+    const freeimageKey = process.env.FREEIMAGE_API_KEY?.trim();
+    if (freeimageKey) {
+      try {
+        const body = new URLSearchParams();
+        body.append('key', freeimageKey);
+        body.append('action', 'upload');
+        body.append('source', base64);
+        body.append('format', 'json');
 
-      const fiRes = await fetch('https://freeimage.host/api/1/upload', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': 'Mozilla/5.0 (compatible; NanobananaPromptBox/1.0)',
-        },
-        body: body.toString(),
-      });
-      const fiJson = await fiRes.json();
-      const url = fiJson?.image?.url || fiJson?.image?.display_url;
-      if (fiRes.ok && url && url.startsWith('http')) {
-        return res.status(200).json({ success: true, url, provider: 'freeimage' });
+        const fiRes = await fetch('https://freeimage.host/api/1/upload', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'User-Agent': 'Mozilla/5.0 (compatible; NanobananaPromptBox/1.0)',
+          },
+          body: body.toString(),
+        });
+        const fiJson = await fiRes.json();
+        const url = fiJson?.image?.url || fiJson?.image?.display_url;
+        if (fiRes.ok && url && url.startsWith('http')) {
+          return res.status(200).json({ success: true, url, provider: 'freeimage' });
+        }
+        errors.freeimage = fiJson?.error?.message || `HTTP ${fiRes.status}`;
+      } catch (e) {
+        errors.freeimage = e.message;
       }
-      errors.freeimage = fiJson?.error?.message || `HTTP ${fiRes.status}`;
-    } catch (e) {
-      errors.freeimage = e.message;
+    } else {
+      errors.freeimage = 'FREEIMAGE_API_KEY not configured';
     }
 
     // 通道 3：Firebase Storage 兜底
