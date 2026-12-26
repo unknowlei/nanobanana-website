@@ -1,4 +1,5 @@
 import { uploadImageToFirebase } from '../firebase';
+import { byteLength, SYNC_LIMIT } from '../../lib/catalog-sync.js';
 
 export const IMGBB_API_KEY = "d24f035fac70f7c113badcb1f800b248";
 
@@ -99,10 +100,12 @@ export const uploadImageWithFallback = async (file) => {
 
   // 1. 优先走 Vercel 服务端多通道接口（Freeimage -> Firebase Storage -> Catbox），国内免代理直达
   try {
+    const body = JSON.stringify({ image: fullBase64 });
+    if (byteLength(body) > SYNC_LIMIT) throw new Error('Image payload exceeds server request limit; using direct storage fallback');
     const res = await fetch('/api/catbox', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: fullBase64 }),
+      body,
     });
     const json = await res.json();
     if (json.success && json.url) {

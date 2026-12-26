@@ -7,6 +7,7 @@ import { requireAdmin } from '../lib/admin-auth.js';
 import getSubmissions from '../api/get-submissions.js';
 import approveSubmission from '../api/approve-submission.js';
 import syncGithub from '../api/sync-github.js';
+import { makeDelta, catalogHash } from '../lib/catalog-sync.js';
 import submit from '../api/submit.js';
 
 const PROJECT_ID = 'nano-banana-d0fe0';
@@ -356,29 +357,56 @@ describe('authorized and ordinary-user flows with mocked downstream services', (
     });
   }
 
-  test('administrator sync writes only to mocked GitHub using its separate server credential', async () => {
+  test('administrator sync writes a guarded delta only to mocked GitHub', async () => {
     process.env.GITHUB_TOKEN = 'offline-github-fixture';
     process.env.GITHUB_REPO = 'fixture/repository';
     process.env.GITHUB_FILE_PATH = 'public/data.json';
-    mockFetch([{ body: { sha: 'old-fixture-sha' } }, { body: { commit: { sha: 'new-fixture-sha' } } }]);
-    const body = { sections: [{ id: 'fixture-section' }], commonTags: ['fixture'], siteNotes: 'fixture-note' };
+    const base = {sections:[{id:'fixture-section',prompts:[]}],commonTags:[],siteNotes:'old'};
+    const target = {sections:[{id:'fixture-section',prompts:[{id:'p',content:'fixture',images:[],tags:[]}]}],commonTags:['fixture'],siteNotes:'fixture-note'};
+    const body = await makeDelta(base,target);
+    const blob = Buffer.from(JSON.stringify(base)).toString('base64');
+    mockFetch([{body:{sha:'old-fixture-sha'}},{body:{encoding:'base64',content:blob}},{body:{commit:{sha:'new-fixture-sha'}}}]);
     const res = response();
-    await syncGithub(request('POST', `Bearer ${token()}`, body), res);
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.success, true);
-    assert.equal(res.body.commit.sha, 'new-fixture-sha');
-    assert.equal(fetchCalls.length, 2);
-    for (const call of fetchCalls) {
-      assert.equal(call.url, 'https://api.github.com/repos/fixture/repository/contents/public/data.json');
-      assert.equal(call.options.headers.Authorization, 'token offline-github-fixture');
-    }
-    assert.equal(fetchCalls[1].options.method, 'PUT');
-    const update = JSON.parse(fetchCalls[1].options.body);
-    assert.equal(update.sha, 'old-fixture-sha');
-    const uploaded = JSON.parse(Buffer.from(update.content, 'base64').toString('utf8'));
-    assert.deepEqual(uploaded.sections, body.sections);
-    assert.deepEqual(uploaded.commonTags, body.commonTags);
-    assert.equal(uploaded.siteNotes, body.siteNotes);
+    await syncGithub(request('POST', `Bearer ${token()}`, body),res);
+    assert.equal(res.statusCode,200);
+    assert.equal(res.body.success,true);
+    assert.equal(res.body.hash,await catalogHash(target));
+    assert.equal(res.body.commit.sha,'new-fixture-sha');
+    assert.equal(fetchCalls.length,3);
+    assert.equal(fetchCalls[0].url,'https://api.github.com/repos/fixture/repository/contents/public/data.json');
+    assert.equal(fetchCalls[1].url,'https://api.github.com/repos/fixture/repository/git/blobs/old-fixture-sha');
+    for(const call of fetchCalls) assert.equal(call.options.headers.Authorization,'token offline-github-fixture');
+    const updated=JSON.parse(fetchCalls[2].options.body);
+    assert.equal(updated.sha,'old-fixture-sha');
+    const uploaded=JSON.parse(Buffer.from(updated.content,'base64').toString('utf8'));
+    assert.deepEqual(uploaded.sections,target.sections);
+    assert.deepEqual(uploaded.commonTags,target.commonTags);
+    assert.equal(uploaded.siteNotes,target.siteNotes);
+  });
+
+  test('stale and legacy catalog writes cannot overwrite remote edits', async () => {
+    process.env.GITHUB_TOKEN='offline-github-fixture';
+    const base={sections:[{id:'s',prompts:[]}],commonTags:[],siteNotes:'old'};
+    const target={...base,siteNotes:'new'};
+    const remote={...base,siteNotes:'other'};
+    const body=await makeDelta(base,target);
+    mockFetch([{body:{sha:'latest-sha',encoding:'base64',content:Buffer.from(JSON.stringify(remote)).toString('base64')}}]);
+    let res=response();
+    await syncGithub(request('POST',`Bearer ${token()}`,body),res);
+    assert.equal(res.statusCode,409);assert.equal(fetchCalls.length,1);
+    res=response();
+    await syncGithub(request('POST',`Bearer ${token()}`,target),res);
+    assert.equal(res.statusCode,409);assert.equal(fetchCalls.length,1);
+  });
+  test('retry of a committed target does not duplicate writes', async () => {
+    process.env.GITHUB_TOKEN='offline-github-fixture';
+    const base={sections:[{id:'s',prompts:[]}],commonTags:[],siteNotes:'old'};
+    const target={...base,siteNotes:'new'};
+    const body=await makeDelta(base,target);
+    mockFetch([{body:{sha:'latest-sha',encoding:'base64',content:Buffer.from(JSON.stringify(target)).toString('base64')}}]);
+    const res=response();
+    await syncGithub(request('POST',`Bearer ${token()}`,body),res);
+    assert.equal(res.statusCode,200);assert.equal(res.body.alreadySynced,true);assert.equal(fetchCalls.length,1);
   });
 
   test('anonymous submission remains permitted by the API and creates a pending record', async () => {

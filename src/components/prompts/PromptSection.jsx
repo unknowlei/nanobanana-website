@@ -293,7 +293,7 @@ export const PromptSection = memo(({
               isFavorite={favoriteIdSet.has(prompt.id)}
               onToggleFavorite={onToggleFavorite}
               onBlacklist={onBlacklist}
-              isNew={isNewItem(prompt.id)}
+              isNew={isNewItem(prompt.id, prompt.updatedAt)}
               isSelected={isAdmin && selectedPromptIds.has(prompt.id)}
               onToggleSelect={isAdmin ? onTogglePromptSelect : null}
             />

@@ -24,6 +24,7 @@ import {
   normalizePromptData,
   checkIsNewItem,
 } from './utils/promptData';
+import { catalog, catalogHash, makeDelta, byteLength, SYNC_LIMIT, validHash, readSyncResponse } from '../lib/catalog-sync.js';
 import { useToast } from './components/ui/ToastProvider';
 import { useConfirm } from './components/ui/ConfirmDialog';
 import { Header } from './components/layout/Header';
@@ -103,6 +104,14 @@ export default function App() {
 
   const [currentUser, setCurrentUser] = useState(null);
   const [isSyncing, setIsSyncing] = useState(false);
+  const syncBaseRef = useRef(null);
+  const initialCatalogHashRef = useRef(null);
+  const syncBusyRef = useRef(false);
+  const persistSyncBase = (hash) => {
+    syncBaseRef.current = hash;
+    try { localStorage.setItem('nanobanana_sync_base_v1', hash); } catch { /* next reload fails safe */ }
+  };
+
 
   const [isNewSectionCollapsed, setIsNewSectionCollapsed] = useState(true);
   const [showRestrictedInNew, setShowRestrictedInNew] = useState(
@@ -353,17 +362,20 @@ export default function App() {
         const cleanSections = normalizePromptData(data.sections || []);
         setSections(cleanSections);
         setCommonTags(data.commonTags || []);
-        if (data.siteNotes) setSiteNotes(data.siteNotes);
-
-        if (force) {
-          try {
-            localStorage.setItem('nanobanana_sections', JSON.stringify(cleanSections));
-            localStorage.setItem('nanobanana_tags', JSON.stringify(data.commonTags || []));
-            localStorage.setItem('nanobanana_notes', JSON.stringify(data.siteNotes || ''));
-            toast.success('已同步最新云端数据');
-          } catch (e) {
-            toast.warning('数据已加载，但超出浏览器本地缓存容量');
-          }
+        setSiteNotes(typeof data.siteNotes === 'string' ? data.siteNotes : '');
+        const cloudCatalog = { sections: cleanSections, commonTags: data.commonTags || [], siteNotes: data.siteNotes || '' };
+        const hash = await catalogHash(cloudCatalog);
+        syncBaseRef.current = hash;
+        try {
+          // Only advance the durable base after the corresponding cached catalog is written.
+          localStorage.removeItem('nanobanana_sync_base_v1');
+          localStorage.setItem('nanobanana_sections', JSON.stringify(cleanSections));
+          localStorage.setItem('nanobanana_tags', JSON.stringify(cloudCatalog.commonTags));
+          localStorage.setItem('nanobanana_notes', JSON.stringify(cloudCatalog.siteNotes));
+          persistSyncBase(hash);
+          if (force) toast.success('已同步最新云端数据');
+        } catch (e) {
+          if (force) toast.warning('数据已加载，但超出浏览器本地缓存容量');
         }
       } catch (err) {
         if (force) toast.error('同步失败，请检查网络连接');
@@ -391,9 +403,15 @@ export default function App() {
         const parsed = JSON.parse(localSections);
         const initializedSections = normalizePromptData(parsed);
         setSections(initializedSections);
-        localStorage.setItem('nanobanana_sections', JSON.stringify(initializedSections));
-        if (localTags) setCommonTags(JSON.parse(localTags));
-        if (localNotes) setSiteNotes(JSON.parse(localNotes));
+        const tags = localTags ? JSON.parse(localTags) : INITIAL_TAGS;
+        const notes = localNotes ? JSON.parse(localNotes) : INITIAL_NOTES;
+        setCommonTags(tags);
+        setSiteNotes(notes);
+        const storedBase = localStorage.getItem('nanobanana_sync_base_v1');
+        syncBaseRef.current = validHash(storedBase) ? storedBase : null;
+        initialCatalogHashRef.current = catalogHash({sections:initializedSections,commonTags:tags,siteNotes:notes}).catch(() => null);
+        // A cache quota failure must not overwrite the in-memory draft with the cloud.
+        try { localStorage.setItem('nanobanana_sections', JSON.stringify(initializedSections)); } catch { setStorageError(true); }
       } catch (e) {
         fetchCloudData(false);
       }
@@ -942,26 +960,51 @@ export default function App() {
   };
 
   const handleSyncToGitHub = async () => {
+    if (syncBusyRef.current) return;
     const ok = await confirm({
       title: '同步数据到 GitHub',
-      message: '确定将当前全部分区、标签与公告同步上传到 GitHub 仓库吗？',
+      message: '只同步相对云端版本新增、修改、移动或删除的内容。版本不一致时会停止，避免覆盖其他修改。',
       confirmText: '立即同步',
     });
-    if (!ok) return;
-
+    if (!ok || syncBusyRef.current) return;
+    syncBusyRef.current = true;
     setIsSyncing(true);
     try {
-      const response = await fetch('/api/sync-github', {
-        method: 'POST',
-        headers: await getAdminRequestHeaders(),
-        body: JSON.stringify({ sections, commonTags, siteNotes }),
-      });
-      const result = await response.json();
-      if (result.success) toast.success('同步成功！数据已上传到 GitHub');
-      else toast.error('同步失败: ' + result.error);
+      const target = catalog({ sections, commonTags, siteNotes });
+      const targetHash = await catalogHash(target);
+      const remoteResponse = await fetch(`${DATA_SOURCE_URL}?t=${Date.now()}`, {cache:'no-store'});
+      if (!remoteResponse.ok) throw new Error('读取云端版本失败（HTTP ' + remoteResponse.status + '），本地内容未改变');
+      const remote = catalog(await remoteResponse.json());
+      const remoteHash = await catalogHash(remote);
+      if (targetHash !== remoteHash) {
+        const baseHash = syncBaseRef.current || await initialCatalogHashRef.current;
+        if (!baseHash || baseHash !== remoteHash) {
+          throw new Error('云端版本与本地编辑基线不一致，请先导出 JSON 备份，核对后再同步。');
+        }
+        const delta = await makeDelta(remote, target);
+        const body = JSON.stringify(delta);
+        if (byteLength(body) > SYNC_LIMIT) throw new Error('本次改动超过安全同步大小，请先导出 JSON 并分批同步。');
+        const result = await readSyncResponse(await fetch('/api/sync-github', {
+          method:'POST', headers:await getAdminRequestHeaders(), body
+        }));
+        if (result.hash !== targetHash) throw new Error('同步结果版本无法确认，草稿仍保留。');
+      }
+      syncBaseRef.current = targetHash;
+      // A later edit may happen while syncing. Only advance the persisted base
+      // if the cached snapshot is known to match the committed revision.
+      try {
+        const saved = {
+          sections:JSON.parse(localStorage.getItem('nanobanana_sections') || 'null'),
+          commonTags:JSON.parse(localStorage.getItem('nanobanana_tags') || 'null'),
+          siteNotes:JSON.parse(localStorage.getItem('nanobanana_notes') || 'null')
+        };
+        if (await catalogHash(saved) === targetHash) persistSyncBase(targetHash);
+      } catch { /* keep the previous durable base; do not overwrite the draft */ }
+      toast.success(targetHash === remoteHash ? '数据已是最新版本' : '增量同步成功！数据已上传到 GitHub');
     } catch (error) {
       toast.error('同步失败: ' + error.message);
     } finally {
+      syncBusyRef.current = false;
       setIsSyncing(false);
     }
   };
@@ -983,7 +1026,7 @@ export default function App() {
             if (p.id === data.targetId) {
               targetFound = true;
               if (data.action === 'edit') {
-                return { ...p, ...data, id: newTimestamp, notes: data.notes || p.notes || '' };
+                return { ...p, ...data, id: p.id, updatedAt: Number(newTimestamp), notes: data.notes || p.notes || '' };
               }
               if (data.action === 'variant') {
                 const mainImages = p.images || [];
@@ -994,7 +1037,7 @@ export default function App() {
                   notes: data.notes || '',
                   ...(variantImages.length > 0 ? { images: variantImages } : {}),
                 };
-                return { ...p, id: newTimestamp, similar: [...(p.similar || []), newVariant] };
+                return { ...p, id: p.id, updatedAt: Number(newTimestamp), similar: [...(p.similar || []), newVariant] };
               }
             }
             return p;
@@ -1239,7 +1282,7 @@ export default function App() {
     setBlacklistConfirmOptOut(false);
   }, [blacklistConfirmPrompt, blacklistConfirmOptOut, addToBlacklist]);
 
-  const isNewItem = useCallback((id) => checkIsNewItem(id, lastVisit), [lastVisit]);
+  const isNewItem = useCallback((id, updatedAt) => Number(updatedAt || 0) > lastVisit || checkIsNewItem(id, lastVisit), [lastVisit]);
 
   const handleFavoriteDrop = useCallback((draggedId, targetId) => {
     setFavorites((prev) => {
@@ -1297,7 +1340,7 @@ export default function App() {
     const result = [];
     sections.forEach((section) => {
       section.prompts.forEach((prompt) => {
-        if (!blacklistedPromptIds.has(prompt.id) && isNewItem(prompt.id)) {
+        if (!blacklistedPromptIds.has(prompt.id) && isNewItem(prompt.id, prompt.updatedAt)) {
           result.push({
             ...prompt,
             fromSection: section.title,
